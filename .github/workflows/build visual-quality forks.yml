@@ -12,6 +12,7 @@ on:
           - "juliobbv-p/svt-av1-hdr"
           - "nekotrix/SVT-AV1-Essential"
           - "Uranite/svt-av1-tritium"
+          - "Uranite/svt-av1-skibidi"
           - "5fish/SVT-AV1"
       ref:
         description: "Branch or tag to build (leave 'default' for repo's default branch, or enter master, main, v4.3.1, etc.)"
@@ -36,21 +37,30 @@ jobs:
       repo: ${{ steps.resolve-meta.outputs.repo }}
       repo_short: ${{ steps.resolve-meta.outputs.repo_short }}
       ref: ${{ steps.resolve-meta.outputs.ref }}
+      ref_label: ${{ steps.resolve-meta.outputs.ref_label }}
       dovi: ${{ steps.resolve-meta.outputs.dovi }}
     steps:
       - id: resolve-meta
         run: |
           REPO="${{ inputs.repository || 'AOMediaCodec/SVT-AV1' }}"
           REPO_SHORT="${REPO##*/}"
-          REF="${{ inputs.ref || 'master' }}"
-          if [[ "$REPO" == *"hdr"* ]] || [[ "$REPO" == *"tritium"* ]]; then
+          RAW_REF="${{ inputs.ref || 'default' }}"
+          if [[ "$RAW_REF" == "default" ]]; then
+            CHECKOUT_REF=""
+            REF_LABEL="default"
+          else
+            CHECKOUT_REF="$RAW_REF"
+            REF_LABEL="$RAW_REF"
+          fi
+          if [[ "$REPO" == *"hdr"* ]] || [[ "$REPO" == *"tritium"* ]] || [[ "$REPO" == *"skibidi"* ]]; then
             DOVI="true"
           else
             DOVI="false"
           fi
           echo "repo=$REPO" >> "$GITHUB_OUTPUT"
           echo "repo_short=$REPO_SHORT" >> "$GITHUB_OUTPUT"
-          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "ref=$CHECKOUT_REF" >> "$GITHUB_OUTPUT"
+          echo "ref_label=$REF_LABEL" >> "$GITHUB_OUTPUT"
           echo "dovi=$DOVI" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
@@ -103,10 +113,10 @@ jobs:
         with:
           tag_name: ${{ needs.tag.outputs.tag }}
           target_commitish: pgo-build-tags
-          name: ${{ needs.tag.outputs.repo_short }} ${{ needs.tag.outputs.ref }} ${{ needs.tag.outputs.name }}
+          name: ${{ needs.tag.outputs.repo_short }} ${{ needs.tag.outputs.ref_label }} ${{ needs.tag.outputs.name }}
           body: |
             Repository: `${{ needs.tag.outputs.repo }}`  
-            Branch / Tag: `${{ needs.tag.outputs.ref }}`  
+            Branch / Tag: `${{ needs.tag.outputs.ref_label }}`  
             Commit: `${{ needs.tag.outputs.sha }}`  
             DoVi & HDR10+ Support: `${{ needs.tag.outputs.dovi }}`  
 
@@ -255,7 +265,7 @@ jobs:
         with:
           tag_name: ${{ needs.tag.outputs.tag }}
           files: BuildAction/x86-64-v3+znver2/static/Linux_x86-64_x86-64-v3+znver2.tar.xz
-          
+
   build-macos-arm64:
     needs: [tag, release]
     if: ${{ needs.release.outputs.should-build == 'true' }}
@@ -266,9 +276,11 @@ jobs:
           repository: ${{ needs.tag.outputs.repo }}
           ref: ${{ needs.tag.outputs.ref }}
           fetch-depth: 1
+
       - uses: Akatmks/build-svt-av1@v2
         with:
           dovi-hdr10plus: ${{ needs.tag.outputs.dovi }}
+
       - run: ls BuildAction/armv8.5-a+simd+crypto+apple-m3/static/SvtAv1EncApp
       - run: cd BuildAction/armv8.5-a+simd+crypto+apple-m3/static && tar cJf macOS_arm64_armv8.5-a+simd+crypto+apple-m3.tar.xz SvtAv1EncApp
       - uses: softprops/action-gh-release@v3
