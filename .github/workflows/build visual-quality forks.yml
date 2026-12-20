@@ -237,8 +237,8 @@ jobs:
           files: BuildAction/icelake-server+znver5/static/Linux_x86-64_icelake-server+znver5.tar.xz
         if: ${{ steps.detect-icelake-server-znver5.outcome != 'failure' }}
       - id: detect-znver2
-       run: ls BuildAction/znver2/static/SvtAv1EncApp
-       continue-on-error: true
+        run: ls BuildAction/znver2/static/SvtAv1EncApp
+        continue-on-error: true
       - run: cd BuildAction/znver2/static && tar cJf Linux_x86-64_znver2.tar.xz SvtAv1EncApp
         if: ${{ steps.detect-znver2.outcome != 'failure' }}
       - uses: softprops/action-gh-release@v3
