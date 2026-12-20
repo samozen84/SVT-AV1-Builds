@@ -141,6 +141,32 @@ jobs:
         with:
           tag_name: ${{ needs.tag.outputs.tag }}
           files: BuildAction/x86-64-v3+znver2/static/Windows_x86-64_x86-64-v3+znver2.tar.xz
+
+  build-windows-arm64:
+    needs: [tag, release]
+    if: ${{ needs.release.outputs.should-build == 'true' }}
+    runs-on: "windows-11-arm"
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: AOMediaCodec/SVT-AV1
+          ref: v4.3.1
+          fetch-depth: 1
+
+      - uses: Akatmks/build-svt-av1@v2
+        with:
+          dovi-hdr10plus: "false"
+
+      - run: ls BuildAction/armv8.7-a+crypto+sm4+sha3+fp16+sve+sve2+oryon-1/static/SvtAv1EncApp.exe
+      - run: cd BuildAction/armv8.7-a+crypto+sm4+sha3+fp16+sve+sve2+oryon-1/static && tar cJf Windows_arm64_armv8.7-a+crypto+sm4+sha3+fp16+sve+sve2+oryon-1.tar.xz SvtAv1EncApp.exe
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.tag.outputs.tag }}
+          files: BuildAction/armv8.7-a+crypto+sm4+sha3+fp16+sve+sve2+oryon-1/static/Windows_arm64_armv8.7-a+crypto+sm4+sha3+fp16+sve+sve2+oryon-1.tar.xz
+
   build-linux-x86-64:
     needs: [tag, release]
     if: ${{ needs.release.outputs.should-build == 'true' }}
@@ -186,3 +212,24 @@ jobs:
         with:
           tag_name: ${{ needs.tag.outputs.tag }}
           files: BuildAction/x86-64-v3+znver2/static/Linux_x86-64_x86-64-v3+znver2.tar.xz
+
+  build-macos-arm64:
+    needs: [tag, release]
+    if: ${{ needs.release.outputs.should-build == 'true' }}
+    runs-on: "macos-latest"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: AOMediaCodec/SVT-AV1
+          ref: v4.3.1
+          fetch-depth: 1
+
+      - uses: Akatmks/build-svt-av1@v2
+        with:
+         dovi-hdr10plus: "false"
+      - run: ls BuildAction/armv8.5-a+simd+crypto+apple-m3/static/SvtAv1EncApp
+      - run: cd BuildAction/armv8.5-a+simd+crypto+apple-m3/static && tar cJf macOS_arm64_armv8.5-a+simd+crypto+apple-m3.tar.xz SvtAv1EncApp
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.tag.outputs.tag }}
+          files: BuildAction/armv8.5-a+simd+crypto+apple-m3/static/macOS_arm64_armv8.5-a+simd+crypto+apple-m3.tar.xz
