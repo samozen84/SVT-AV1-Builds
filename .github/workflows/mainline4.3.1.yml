@@ -106,6 +106,7 @@ jobs:
           ref: v4.3.1
           fetch-depth: 1
       - name: Remove conflicting AVX compiler flag
+        shell: bash
         run: sed -i '/check_both_flags_add(-mno-avx)/d' CMakeLists.txt
 
       - uses: Akatmks/build-svt-av1@v2
