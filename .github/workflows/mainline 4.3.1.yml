@@ -107,7 +107,7 @@ jobs:
         shell: bash
         run: |
           sed -i '/check_both_flags_add(-mno-avx)/d' CMakeLists.txt
-          sed -i '1i #if defined(__clang__) && defined(__x86_64__)\n#pragma clang attribute push (__attribute__((target("avx512f,avx512bw"))), apply_to = function)\n#endif' Source/Lib/Codec/rd_cost.c
+          sed -i '1i #if defined(__clang__) && defined(__x86_64__)\n#pragma clang attribute push (__attribute__((target("avx512f,avx512bw,avx512vl,avx512dq,avx512cd"))), apply_to = function)\n#endif' Source/Lib/Codec/rd_cost.c
           printf '\n#if defined(__clang__) && defined(__x86_64__)\n#pragma clang attribute pop\n#endif\n' >> Source/Lib/Codec/rd_cost.c
 
       - uses: Akatmks/build-svt-av1@v2
@@ -182,7 +182,7 @@ jobs:
         shell: bash
         run: |
           sed -i '/check_both_flags_add(-mno-avx)/d' CMakeLists.txt
-          sed -i '1i #if defined(__clang__) && defined(__x86_64__)\n#pragma clang attribute push (__attribute__((target("avx512f,avx512bw"))), apply_to = function)\n#endif' Source/Lib/Codec/rd_cost.c
+          sed -i '1i #if defined(__clang__) && defined(__x86_64__)\n#pragma clang attribute push (__attribute__((target("avx512f,avx512bw,avx512vl,avx512dq,avx512cd"))), apply_to = function)\n#endif' Source/Lib/Codec/rd_cost.c
           printf '\n#if defined(__clang__) && defined(__x86_64__)\n#pragma clang attribute pop\n#endif\n' >> Source/Lib/Codec/rd_cost.c
 
       - uses: Akatmks/build-svt-av1@v2
