@@ -20,7 +20,10 @@ jobs:
       name: ${{ steps.generate-name.outputs.name }}
       sha: ${{ steps.generate-sha.outputs.sha }}
     steps:
-      - run: git clone --depth 1 https://github.com .
+      - uses: actions/checkout@v4
+        with:
+          repository: AOMediaCodec/SVT-AV1
+          fetch-depth: 1
       - id: generate-tag
         run: echo tag=pgo-build-$(git log -1 "--date=format:%F" "--format=%ad-%h") >> "$GITHUB_OUTPUT"
       - id: generate-name
@@ -34,7 +37,7 @@ jobs:
     outputs:
       should-build: ${{ steps.decide.outputs.should-build }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           ref: "refs/heads/pgo-build-tags"
 
@@ -96,8 +99,9 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - run: git clone https://github.com .
-        shell: pwsh
+      - uses: actions/checkout@v4
+        with:
+          repository: AOMediaCodec/SVT-AV1
       - name: Remove conflicting AVX compiler flag
         run: sed -i '/check_both_flags_add(-mno-avx)/d' CMakeLists.txt
 
@@ -142,8 +146,9 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - run: git clone https://github.com .
-        shell: pwsh
+      - uses: actions/checkout@v4
+        with:
+          repository: AOMediaCodec/SVT-AV1
 
       - uses: Akatmks/build-svt-av1@v2
         with:
@@ -161,7 +166,9 @@ jobs:
     if: ${{ needs.release.outputs.should-build == 'true' }}
     runs-on: "ubuntu-latest"
     steps:
-      - run: git clone https://github.com .
+      - uses: actions/checkout@v4
+        with:
+          repository: AOMediaCodec/SVT-AV1
       - name: Remove conflicting AVX compiler flag
         run: sed -i '/check_both_flags_add(-mno-avx)/d' CMakeLists.txt
 
@@ -203,7 +210,9 @@ jobs:
     if: ${{ needs.release.outputs.should-build == 'true' }}
     runs-on: "macos-latest"
     steps:
-      - run: git clone https://github.com .
+      - uses: actions/checkout@v4
+        with:
+          repository: AOMediaCodec/SVT-AV1
 
       - uses: Akatmks/build-svt-av1@v2
         with:
