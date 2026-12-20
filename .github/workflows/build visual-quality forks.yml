@@ -226,6 +226,7 @@ jobs:
       - uses: Akatmks/build-svt-av1@v2
         with:
           dovi-hdr10plus: ${{ needs.tag.outputs.dovi }}
+
       - id: detect-icelake-server-znver5
         run: ls BuildAction/icelake-server+znver5/static/SvtAv1EncApp
         continue-on-error: true
@@ -236,6 +237,7 @@ jobs:
           tag_name: ${{ needs.tag.outputs.tag }}
           files: BuildAction/icelake-server+znver5/static/Linux_x86-64_icelake-server+znver5.tar.xz
         if: ${{ steps.detect-icelake-server-znver5.outcome != 'failure' }}
+
       - id: detect-znver2
         run: ls BuildAction/znver2/static/SvtAv1EncApp
         continue-on-error: true
@@ -243,16 +245,17 @@ jobs:
         if: ${{ steps.detect-znver2.outcome != 'failure' }}
       - uses: softprops/action-gh-release@v3
         with:
-            tag_name: ${{ needs.tag.outputs.tag }}
-            files: BuildAction/znver2/static/Linux_x86-64_znver2.tar.xz
+          tag_name: ${{ needs.tag.outputs.tag }}
+          files: BuildAction/znver2/static/Linux_x86-64_znver2.tar.xz
         if: ${{ steps.detect-znver2.outcome != 'failure' }}
+
       - run: ls BuildAction/x86-64-v3+znver2/static/SvtAv1EncApp
       - run: cd BuildAction/x86-64-v3+znver2/static && tar cJf Linux_x86-64_x86-64-v3+znver2.tar.xz SvtAv1EncApp
       - uses: softprops/action-gh-release@v3
         with:
-           tag_name: ${{ needs.tag.outputs.tag }}
-           files: BuildAction/x86-64-v3+znver2/static/Linux_x86-64_x86-64-v3+znver2.tar.xz
-
+          tag_name: ${{ needs.tag.outputs.tag }}
+          files: BuildAction/x86-64-v3+znver2/static/Linux_x86-64_x86-64-v3+znver2.tar.xz
+          
   build-macos-arm64:
     needs: [tag, release]
     if: ${{ needs.release.outputs.should-build == 'true' }}
