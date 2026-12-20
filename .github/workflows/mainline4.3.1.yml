@@ -169,7 +169,7 @@ jobs:
       if: ${{ steps.detect-znver2.outcome != 'failure' }}
 
     - run: ls BuildAction/x86-64-v3+znver2/static/SvtAv1EncApp
-    - run: cd BuildAction/x86-64-v3+znver2/static && tar cJf Linux_x86-64-x86-64-v3+znver2.tar.xz SvtAv1EncApp
+    - run: cd BuildAction/x86-64-v3+znver2/static && tar cJf Linux_x86-64_x86-64-v3+znver2.tar.xz SvtAv1EncApp
     - uses: softprops/action-gh-release@v3
       with:
         tag_name: ${{ needs.tag.outputs.tag }}
