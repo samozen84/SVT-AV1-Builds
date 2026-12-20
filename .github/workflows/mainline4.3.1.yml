@@ -107,7 +107,9 @@ jobs:
           fetch-depth: 1
       - name: Remove conflicting AVX compiler flag
         shell: bash
-        run: sed -i '/check_both_flags_add(-mno-avx)/d' CMakeLists.txt
+        run: |
+          sed -i '/check_both_flags_add(-mno-avx)/d' CMakeLists.txt
+          sed -i 's/#if EN_AVX512_SUPPORT/#if EN_AVX512_SUPPORT \&\& defined(__AVX512F__) \&\& defined(__AVX512BW__)/g' Source/Lib/Codec/rd_cost.c
 
       - uses: Akatmks/build-svt-av1@v2
         with:
@@ -178,7 +180,9 @@ jobs:
           ref: v4.3.1
           fetch-depth: 1
       - name: Remove conflicting AVX compiler flag
-        run: sed -i '/check_both_flags_add(-mno-avx)/d' CMakeLists.txt
+        run: |
+          sed -i '/check_both_flags_add(-mno-avx)/d' CMakeLists.txt
+          sed -i 's/#if EN_AVX512_SUPPORT/#if EN_AVX512_SUPPORT \&\& defined(__AVX512F__) \&\& defined(__AVX512BW__)/g' Source/Lib/Codec/rd_cost.c
 
       - uses: Akatmks/build-svt-av1@v2
         with:
