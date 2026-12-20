@@ -13,7 +13,7 @@ jobs:
       name: ${{ steps.generate-name.outputs.name }}
       sha: ${{ steps.generate-sha.outputs.sha }}
     steps:
-    - run: git clone --depth 1 https://github.com/AOMediaCodec/SVT-AV1.git .
+    - run: git clone --depth 1 --branch v4.3.1 https://github.com/AOMediaCodec/SVT-AV1.git .
     - id: generate-tag
       run: echo tag=pgo-build-$(git log -1 "--date=format:%F" "--format=%ad-%h") >> "$GITHUB_OUTPUT"
     - id: generate-name
@@ -42,7 +42,7 @@ jobs:
       with:
         tag_name: ${{ needs.tag.outputs.tag }}
         target_commitish: pgo-build-tags
-        name: Mainline SVT-AV1 ${{ needs.tag.outputs.name }}
+        name: Mainline SVT-AV1 v4.3.1 ${{ needs.tag.outputs.name }}
         body: |
           Commit `${{ needs.tag.outputs.sha }}`  
           Windows | x86-64 | LLVM Project Clang LLD | winthread | `icelake-server` + `znver5` | LTO PGO  
@@ -61,7 +61,7 @@ jobs:
           We provide the binaries here for people that need it, but we do NOT recommend using mainline SVT-AV1 for encodes because mainline has been focused solely on ancient metrics like PSNR while completely disregarding visual quality.  
           Check the [README](../../#svt-av1-builds) for our recommendations instead.  
 
-          Thanks to studies and contributions from afed, Emre, Ironclad, Itachi Uchiha, Khaoklong, Miss Ashenlight, Soda, SwareJonge, Trix, Yiss, and other people in the community for discovering the method to build the fastest binary.  
+          Thanks to studies and contributions from afed, Emre, Ironclad, Khaoklong, Miss Ashenlight, Soda, SwareJonge, Trix, Yiss, and other people in the community for discovering the method to build the fastest binary.  
         prerelease: false
         make_latest: "true"
       if: ${{ steps.check-tag.outcome == 'failure' }}
@@ -75,7 +75,7 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-    - run: git clone https://github.com/AOMediaCodec/SVT-AV1.git .
+    - run: git clone --depth 1 --branch v4.3.1 https://github.com/AOMediaCodec/SVT-AV1.git .
       shell: pwsh
 
     - uses: Akatmks/build-svt-av1@v2
@@ -120,7 +120,7 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-    - run: git clone https://github.com/AOMediaCodec/SVT-AV1.git .
+    - run: git clone --depth 1 --branch v4.3.1 https://github.com/AOMediaCodec/SVT-AV1.git .
       shell: pwsh
 
     - uses: Akatmks/build-svt-av1@v2
@@ -140,7 +140,7 @@ jobs:
     if: ${{ needs.release.outputs.check-tag == 'failure' }}
     runs-on: "ubuntu-latest"
     steps:
-    - run: git clone https://github.com/AOMediaCodec/SVT-AV1.git .
+    - run: git clone --depth 1 --branch v4.3.1 https://github.com/AOMediaCodec/SVT-AV1.git .
 
     - uses: Akatmks/build-svt-av1@v2
       with:
@@ -169,7 +169,7 @@ jobs:
       if: ${{ steps.detect-znver2.outcome != 'failure' }}
 
     - run: ls BuildAction/x86-64-v3+znver2/static/SvtAv1EncApp
-    - run: cd BuildAction/x86-64-v3+znver2/static && tar cJf Linux_x86-64_x86-64-v3+znver2.tar.xz SvtAv1EncApp
+    - run: cd BuildAction/x86-64-v3+znver2/static && tar cJf Linux_x86-64-x86-64-v3+znver2.tar.xz SvtAv1EncApp
     - uses: softprops/action-gh-release@v3
       with:
         tag_name: ${{ needs.tag.outputs.tag }}
@@ -181,7 +181,7 @@ jobs:
     if: ${{ needs.release.outputs.check-tag == 'failure' }}
     runs-on: "macos-latest"
     steps:
-    - run: git clone https://github.com/AOMediaCodec/SVT-AV1.git .
+    - run: git clone --depth 1 --branch v4.3.1 https://github.com/AOMediaCodec/SVT-AV1.git .
 
     - uses: Akatmks/build-svt-av1@v2
       with:
