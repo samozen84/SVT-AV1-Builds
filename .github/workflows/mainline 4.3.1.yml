@@ -228,7 +228,8 @@ jobs:
 
       - uses: Akatmks/build-svt-av1@v2
         with:
-         dovi-hdr10plus: "false"
+          dovi-hdr10plus: "false"
+         
       - run: ls BuildAction/armv8.5-a+simd+crypto+apple-m3/static/SvtAv1EncApp
       - run: cd BuildAction/armv8.5-a+simd+crypto+apple-m3/static && tar cJf macOS_arm64_armv8.5-a+simd+crypto+apple-m3.tar.xz SvtAv1EncApp
       - uses: softprops/action-gh-release@v3
