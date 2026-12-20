@@ -213,5 +213,5 @@ jobs:
       - run: cd BuildAction/armv8.5-a+simd+crypto+apple-m3/static && tar cJf macOS_arm64_armv8.5-a+simd+crypto+apple-m3.tar.xz SvtAv1EncApp
       - uses: softprops/action-gh-release@v3
         with:
-         tag_name: ${{ needs.tag.outputs.tag }}
-         files: BuildAction/armv8.5-a+simd+crypto+apple-m3/static/macOS_arm64_armv8.5-a+simd+crypto+apple-m3.tar.xz
+          tag_name: ${{ needs.tag.outputs.tag }}
+          files: BuildAction/armv8.5-a+simd+crypto+apple-m3/static/macOS_arm64_armv8.5-a+simd+crypto+apple-m3.tar.xz
