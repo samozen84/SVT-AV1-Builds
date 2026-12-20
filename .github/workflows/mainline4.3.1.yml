@@ -92,7 +92,7 @@ jobs:
           prerelease: false
           make_latest: "true"
 
- build-windows-x86-64:
+  build-windows-x86-64:
     needs: [tag, release]
     if: ${{ needs.release.outputs.should-build == 'true' }}
     runs-on: "windows-latest"
