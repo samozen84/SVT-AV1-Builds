@@ -1,7 +1,5 @@
 name: mainline-pgo-build
 on:
-  schedule:
-    - cron: "10 10 10,25 * *"
   workflow_dispatch:
     inputs:
       force_build:
