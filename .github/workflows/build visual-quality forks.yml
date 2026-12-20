@@ -14,10 +14,10 @@ on:
           - "Uranite/svt-av1-tritium"
           - "5fish/SVT-AV1"
       ref:
-        description: "Branch or tag to build (e.g. master, main, v4.3.1)"
+        description: "Branch or tag to build (leave 'default' for repo's default branch, or enter master, main, v4.3.1, etc.)"
         type: string
         required: true
-        default: "master"
+        default: "default"
       force_build:
         description: "Build and overwrite release even if the tag already exists"
         type: boolean
