@@ -1,388 +1,193 @@
-#
-# Windows CI jobs
-#
+name: mainline-pgo-build
+on:
+  schedule:
+  - cron: "10 10 10,25 * *"
+  workflow_dispatch:
+# on: push # testing only
 
-#
-# Anchors
-#
+jobs:
+  tag:
+    runs-on: "ubuntu-latest"
+    outputs:
+      tag: ${{ steps.generate-tag.outputs.tag }}
+      name: ${{ steps.generate-name.outputs.name }}
+      sha: ${{ steps.generate-sha.outputs.sha }}
+    steps:
+    - run: git clone --depth 1 https://github.com/AOMediaCodec/SVT-AV1.git .
+    - id: generate-tag
+      run: echo tag=pgo-build-$(git log -1 "--date=format:%F" "--format=%ad-%h") >> "$GITHUB_OUTPUT"
+    - id: generate-name
+      run: echo name=$(git log -1 "--date=format:%F" "--format=%ad %h") >> "$GITHUB_OUTPUT"
+    - id: generate-sha
+      run: echo sha=$(git log -1 "--format=%H") >> "$GITHUB_OUTPUT"
 
-.windows-compiler-base:
-  extends: .common-ci-base
-  stage: compile
-  dependencies: []
-  image: registry.gitlab.com/aomediacodec/aom-testing/ltsc2025
-  tags:
-    - svt-windows-docker
-  script:
-    - cmake
-      -B Build
-      -DREPRODUCIBLE_BUILDS=ON
-      -DBUILD_SHARED_LIBS=ON
-      -DBUILD_TESTING=ON
-      -DSVT_AV1_LTO=ON
-      $env:EXTRA_CMAKE_FLAGS
-    - cmake --build Build --config $(if ($env:CMAKE_BUILD_TYPE) {$env:CMAKE_BUILD_TYPE} else {"Release"})
 
-.windows-test-base:
-  extends: .common-ci-base
-  stage: test
-  image: registry.gitlab.com/aomediacodec/aom-testing/ltsc2025
-  tags:
-    - svt-windows-docker
-  before_script:
-    - Move-Item C:/*.zst .
-    - zstd -d $(Get-ChildItem *.zst)
+  release:
+    needs: tag
+    runs-on: "ubuntu-latest"
+    outputs:
+      check-tag: ${{ steps.check-tag.outcome }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: "refs/heads/pgo-build-tags"
+    - id: check-tag
+      run: git ls-remote --exit-code origin --tags ${{ needs.tag.outputs.tag }}
+      continue-on-error: true
+    - run: git config user.email Akatsumekusa@protonmail.com && git config user.name "Akatsumekusa"
+      if: ${{ steps.check-tag.outcome == 'failure' }}
+    - run: git commit --allow-empty -m ${{ needs.tag.outputs.tag }} && git push origin pgo-build-tags
+      if: ${{ steps.check-tag.outcome == 'failure' }}
+    - uses: softprops/action-gh-release@v3
+      with:
+        tag_name: ${{ needs.tag.outputs.tag }}
+        target_commitish: pgo-build-tags
+        name: Mainline SVT-AV1 ${{ needs.tag.outputs.name }}
+        body: |
+          Commit `${{ needs.tag.outputs.sha }}`  
+          Windows | x86-64 | LLVM Project Clang LLD | winthread | `icelake-server` + `znver5` | LTO PGO  
+          Windows | x86-64 | LLVM Project Clang LLD | winthread | `znver2` | LTO PGO  
+          Windows | x86-64 | LLVM Project Clang LLD | winthread | `x86-64-v3` + `znver2` | LTO PGO  
+          Windows | arm64 | LLVM Project Clang LLD | winthread | `armv8.7-a+crypto+sm4+sha3+fp16+sve+sve2` + `oryon-1` | LTO PGO  
+          Linux | x86-64 | LLVM Project Clang LLD | `icelake-server` + `znver5` | LTO PGO  
+          Linux | x86-64 | LLVM Project Clang LLD | `znver2` | LTO PGO  
+          Linux | x86-64 | LLVM Project Clang LLD | `x86-64-v3` + `znver2` | LTO PGO  
+          macOS | arm64 | LLVM Project Clang LLD | `armv8.5-a+simd+crypto` + `apple-m3` | LTO PGO  
+          On x86-64 systems, no matter if you're on an Intel or AMD system, you should try these builds in the order of `icelake-server` + `znver5` ⇒ `znver2` ⇒ `x86-64-v3` + `znver2`.  
+          If your CPU doesn't support the features required by the `icelake-server` + `znver5` version, often indicated by crashing outright when attempting to make any encodes, you can try the `znver2` version and see if that works. If not, then the `x86-64-v3` + `znver2` version, which should always work on any modern systems.  
+          Some versions might not be available if the GitHub Actions runners we get this time don't support the respective features.  
+          We provide the binaries here for people that need it, but we do NOT recommend using mainline SVT-AV1 for encodes because mainline has been focused solely on ancient metrics like PSNR while completely disregarding visual quality.  
+          Check the [README](../../#svt-av1-builds) for our recommendations instead.  
+          Thanks to studies and contributions from afed, Emre, Ironclad, Itachi Uchiha, Khaoklong, Miss Ashenlight, Soda, SwareJonge, Trix, Yiss, and other people in the community for discovering the method to build the fastest binary.  
+        prerelease: false
+        make_latest: "true"
+      if: ${{ steps.check-tag.outcome == 'failure' }}
 
-.windows-unit-test-base:
-  extends: .windows-test-base
-  artifacts:
-    when: always
-    reports:
-      junit: reports/*.xml
-  cache:
-    - key: "$CI_JOB_NAME_SLUG-gtest-parallel-v1"
-      paths:
-        - .cache/gtest-parallel
-      policy: pull-push
-  before_script:
-    - if (-Not (Test-Path -LiteralPath "$env:CI_PROJECT_DIR/.cache")) { New-Item -ItemType Directory -Path "$env:CI_PROJECT_DIR/.cache" -Force | Out-Null }
-    - if (Test-Path -LiteralPath "$env:CI_PROJECT_DIR/.cache/gtest-parallel") { Copy-Item -LiteralPath "$env:CI_PROJECT_DIR/.cache/gtest-parallel" -Destination "$env:LOCALAPPDATA/gtest-parallel" -Force }
-    - Invoke-WebRequest -OutFile gtest_parallel.py -Uri https://raw.githubusercontent.com/1480c1/gtest-parallel/unique_id/gtest_parallel.py
-  after_script:
-    - Copy-Item -LiteralPath "$env:LOCALAPPDATA/gtest-parallel" -Destination "$env:CI_PROJECT_DIR/.cache/gtest-parallel" -Force
-  needs:
-    - Win64 (MSVC, Tests)
 
-#
-# Compile jobs
-#
+  build-windows-x86-64:
+    needs: [tag, release]
+    if: ${{ needs.release.outputs.check-tag == 'failure' }}
+    runs-on: "windows-latest"
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+    - run: git clone https://github.com/AOMediaCodec/SVT-AV1.git .
+      shell: pwsh
 
-Win64 (MSVC, Tests):
-  extends: .windows-compiler-base
-  variables:
-    CFLAGS: /WX /D_CRT_SECURE_NO_WARNINGS=1
-    CXXFLAGS: /WX /D_CRT_SECURE_NO_WARNINGS=1
-    CMAKE_GENERATOR: Visual Studio 16 2019
-  parallel:
-    matrix:
-      - CMAKE_BUILD_TYPE: [Release, Debug]
-  artifacts:
-    untracked: false
-    expire_in: 1 day
-    paths:
-      - "Bin/*/*.exe"
-      - "Bin/*/*.dll"
-      - "Bin/*/*.pdb"
+    - uses: Akatmks/build-svt-av1@v2
+      with:
+        dovi-hdr10plus: "false"
 
-#
-# Test jobs
-#
+    - id: detect-icelake-server-znver5
+      run: ls BuildAction/icelake-server+znver5/static/SvtAv1EncApp.exe
+      continue-on-error: true
+    - run: cd BuildAction/icelake-server+znver5/static && tar cJf Windows_x86-64_icelake-server+znver5.tar.xz SvtAv1EncApp.exe
+      if: ${{ steps.detect-icelake-server-znver5.outcome != 'failure' }}
+    - uses: softprops/action-gh-release@v3
+      with:
+        tag_name: ${{ needs.tag.outputs.tag }}
+        files: BuildAction/icelake-server+znver5/static/Windows_x86-64_icelake-server+znver5.tar.xz
+      if: ${{ steps.detect-icelake-server-znver5.outcome != 'failure' }}
 
-Win64 Unit Tests:
-  extends: .windows-unit-test-base
-  script:
-    - cmake -B Build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-    - python gtest_parallel.py --print_test_times ./Bin/Release/SvtAv1UnitTests ./Bin/Release/SvtAv1ApiTests -- --gtest_output="xml:reports/unit-{#}.xml"
+    - id: detect-znver2
+      run: ls BuildAction/znver2/static/SvtAv1EncApp.exe
+      continue-on-error: true
+    - run: cd BuildAction/znver2/static && tar cJf Windows_x86-64_znver2.tar.xz SvtAv1EncApp.exe
+      if: ${{ steps.detect-znver2.outcome != 'failure' }}
+    - uses: softprops/action-gh-release@v3
+      with:
+        tag_name: ${{ needs.tag.outputs.tag }}
+        files: BuildAction/znver2/static/Windows_x86-64_znver2.tar.xz
+      if: ${{ steps.detect-znver2.outcome != 'failure' }}
 
-# Kept separate from the unit tests, and worker-capped, on purpose.
-# gtest-parallel orders tasks slowest-first from a timing cache that persists
-# across pipelines, so every e2e test lands at the head of the queue and the
-# encoders run concurrently. One SvtAv1E2ETests process peaks at 0.6-1.4 GB, so
-# at the default worker count (one per logical CPU) the container runs out of
-# memory and every in-flight e2e test dies at once with std::bad_alloc.
-Win64 E2E Tests:
-  extends: .windows-unit-test-base
-  variables:
-    SVT_AV1_TEST_VECTOR_PATH: $CI_PROJECT_DIR/test/vectors
-    SVT_AV1_E2E_WORKERS: 6
-  cache:
-    - key: "$CI_JOB_NAME_SLUG-gtest-parallel-v1"
-      paths:
-        - .cache/gtest-parallel
-      policy: pull-push
-    - key: testvectors
-      paths:
-        - test/vectors
-      policy: pull-push
-  script:
-    - cmake -B Build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-    - cmake --build Build --target TestVectors
-    - python gtest_parallel.py --print_test_times --workers $env:SVT_AV1_E2E_WORKERS ./Bin/Release/SvtAv1E2ETests -- --gtest_output="xml:reports/e2e-{#}.xml"
+    - run: ls BuildAction/x86-64-v3+znver2/static/SvtAv1EncApp.exe
+    - run: cd BuildAction/x86-64-v3+znver2/static && tar cJf Windows_x86-64_x86-64-v3+znver2.tar.xz SvtAv1EncApp.exe
+    - uses: softprops/action-gh-release@v3
+      with:
+        tag_name: ${{ needs.tag.outputs.tag }}
+        files: BuildAction/x86-64-v3+znver2/static/Windows_x86-64_x86-64-v3+znver2.tar.xz
 
-Win64 Enc Test:
-  extends: .windows-test-base
-  script:
-    - ./Bin/Release/SvtAv1EncApp.exe --preset 2 -i "$env:SVT_ENCTEST_FILENAME" -n 17 -b "test-pr-Windows-Release-${env:SVT_ENCTEST_BITNESS}bit-m2.ivf"
-    - ./Bin/Release/SvtAv1EncApp.exe --preset 2 --tune 5 -i "$env:SVT_ENCTEST_FILENAME" -n 17 -b "test-pr-Windows-Release-${env:SVT_ENCTEST_BITNESS}bit-m2-tune5.ivf"
-    - ./Bin/Release/SvtAv1EncApp.exe --preset 8 -i "$env:SVT_ENCTEST_FILENAME" -n 120 -b "test-pr-Windows-Release-${env:SVT_ENCTEST_BITNESS}bit-m8.ivf"
-    - ./Bin/Release/SvtAv1EncApp.exe --preset 8 --tune 5 -i "$env:SVT_ENCTEST_FILENAME" -n 120 -b "test-pr-Windows-Release-${env:SVT_ENCTEST_BITNESS}bit-m8-tune5.ivf"
-    - ./Bin/Debug/SvtAv1EncApp.exe --preset 2 -i "$env:SVT_ENCTEST_FILENAME" -n 17 -b "test-pr-Windows-Debug-${env:SVT_ENCTEST_BITNESS}bit-m2.ivf"
-    - ./Bin/Debug/SvtAv1EncApp.exe --preset 2 --tune 5 -i "$env:SVT_ENCTEST_FILENAME" -n 17 -b "test-pr-Windows-Debug-${env:SVT_ENCTEST_BITNESS}bit-m2-tune5.ivf"
-    - ./Bin/Debug/SvtAv1EncApp.exe --preset 8 -i "$env:SVT_ENCTEST_FILENAME" -n 120 -b "test-pr-Windows-Debug-${env:SVT_ENCTEST_BITNESS}bit-m8.ivf"
-    - ./Bin/Debug/SvtAv1EncApp.exe --preset 8 --tune 5 -i "$env:SVT_ENCTEST_FILENAME" -n 120 -b "test-pr-Windows-Debug-${env:SVT_ENCTEST_BITNESS}bit-m8-tune5.ivf"
-  parallel: !reference [.enc-test-parallel]
-  artifacts: !reference [.enc-test-artifacts]
-  needs:
-    - Win64 (MSVC, Tests)
 
-.windows-ffmpeg-base:
-  extends: .common-ci-base
-  stage: ffmpeg
-  image: registry.gitlab.com/aomediacodec/aom-testing/ltsc2025
-  tags:
-    - svt-windows-docker
-  variables:
-    CC: ccache gcc
-    CXX: ccache g++
-    CFLAGS: -pipe
-    CXXFLAGS: -pipe
-    LDFLAGS: -pipe -static -static-libgcc -static-libstdc++
-    PREFIX_DIR: C:/msys64/mingw64
-    PKG_CONFIG_PATH: C:/msys64/mingw64/lib/pkgconfig
-  allow_failure: true
+  build-windows-arm64:
+    needs: [tag, release]
+    if: ${{ needs.release.outputs.check-tag == 'failure' }}
+    runs-on: "windows-11-arm"
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+    - run: git clone https://github.com/AOMediaCodec/SVT-AV1.git .
+      shell: pwsh
 
-Win64 FFmpeg (aom Static):
-  extends: .windows-ffmpeg-base
-  dependencies: []
-  variables:
-    DESTDIR: $CI_PROJECT_DIR/aom-prefix
-  script:
-    - git clone --depth 1 https://aomedia.googlesource.com/aom aom-src
-    - cmake
-      -S aom-src
-      -B aom-build
-      -DCMAKE_BUILD_TYPE=Release
-      -DBUILD_SHARED_LIBS=OFF
-      -DCMAKE_INSTALL_PREFIX="$env:PREFIX_DIR"
-      -DENABLE_TESTS=0
-      -DENABLE_EXAMPLES=0
-      -DENABLE_DOCS=0
-      -DENABLE_TESTDATA=0
-      -DENABLE_TOOLS=0
-    - cmake --build aom-build --config Release --target install
-    - ccache -s
-  artifacts:
-    untracked: false
-    expire_in: 1 day
-    paths:
-      - aom-prefix/
+    - uses: Akatmks/build-svt-av1@v2
+      with:
+        dovi-hdr10plus: "false"
 
-Win64 FFmpeg (dav1d Static):
-  extends: .windows-ffmpeg-base
-  dependencies: []
-  variables:
-    DESTDIR: $CI_PROJECT_DIR/dav1d-prefix
-  script:
-    - git clone --depth 1 https://code.videolan.org/videolan/dav1d.git dav1d-src
-    - meson setup
-      --default-library static
-      --buildtype release
-      --libdir lib
-      --prefix "$env:PREFIX_DIR"
-      -Denable_tests=false
-      -Denable_examples=false
-      -Denable_tools=false
-      dav1d-build dav1d-src
-    - meson install -C dav1d-build
-    - ccache -s
-  artifacts:
-    untracked: false
-    expire_in: 1 day
-    paths:
-      - dav1d-prefix/
+    - run: ls BuildAction/armv8.7-a+crypto+sm4+sha3+fp16+sve+sve2+oryon-1/static/SvtAv1EncApp.exe
+    - run: cd BuildAction/armv8.7-a+crypto+sm4+sha3+fp16+sve+sve2+oryon-1/static && tar cJf Windows_arm64_armv8.7-a+crypto+sm4+sha3+fp16+sve+sve2+oryon-1.tar.xz SvtAv1EncApp.exe
+    - uses: softprops/action-gh-release@v3
+      with:
+        tag_name: ${{ needs.tag.outputs.tag }}
+        files: BuildAction/armv8.7-a+crypto+sm4+sha3+fp16+sve+sve2+oryon-1/static/Windows_arm64_armv8.7-a+crypto+sm4+sha3+fp16+sve+sve2+oryon-1.tar.xz
 
-Win64 FFmpeg (SVT-AV1 Static):
-  extends: .windows-ffmpeg-base
-  dependencies: []
-  variables:
-    DESTDIR: $CI_PROJECT_DIR/svtav1-prefix
-  script:
-    - cmake
-      -S .
-      -B svtav1-build
-      -DCMAKE_BUILD_TYPE=Release
-      -DBUILD_SHARED_LIBS=OFF
-      -DCMAKE_INSTALL_PREFIX="$env:PREFIX_DIR"
-      -DBUILD_APPS=OFF
-      -DREPRODUCIBLE_BUILDS=ON || $(
-      $ret = $LASTEXITCODE;
-      Get-Content svtav1-build/CMakeFiles/CMakeConfigureLog.yaml;
-      exit $ret
-      )
-    - cmake --build svtav1-build --config Release --target install
-    - ccache -s
-  artifacts:
-    untracked: false
-    expire_in: 1 day
-    paths:
-      - svtav1-prefix/
 
-Win64 FFmpeg (libvpx Static):
-  extends: .windows-ffmpeg-base
-  dependencies: []
-  variables:
-    # libvpx is a bit special in that it uses DIST_DIR as the variable instead of the semi-standard DESTDIR
-    DIST_DIR: $CI_PROJECT_DIR/libvpx-prefix
-  script:
-    - git clone --depth 1 https://chromium.googlesource.com/webm/libvpx libvpx-src
-    - mkdir vpx-build
-    - cd vpx-build
-    - dash ../libvpx-src/configure
-      --disable-dependency-tracking
-      --disable-docs
-      --disable-examples
-      --disable-libyuv
-      --disable-postproc
-      --disable-shared
-      --disable-tools
-      --disable-unit-tests
-      --disable-webm-io
-      --enable-postproc
-      --enable-runtime-cpu-detect
-      --enable-vp8 --enable-vp9
-      --enable-vp9-highbitdepth
-      --enable-vp9-postproc
-      --prefix="$env:PREFIX_DIR"
-    - make -j $((Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors + 2) install
-    - ccache -s
-  artifacts:
-    untracked: false
-    expire_in: 1 day
-    paths:
-      - libvpx-prefix/
+  build-linux-x86-64:
+    needs: [tag, release]
+    if: ${{ needs.release.outputs.check-tag == 'failure' }}
+    runs-on: "ubuntu-latest"
+    steps:
+    - run: git clone https://github.com/AOMediaCodec/SVT-AV1.git .
 
-Win64 FFmpeg (vmaf Static):
-  extends: .windows-ffmpeg-base
-  dependencies: []
-  variables:
-    DESTDIR: $CI_PROJECT_DIR/vmaf-prefix
-  script:
-    - git clone --depth 1 https://github.com/Netflix/vmaf.git vmaf-src
-    - meson setup
-      --default-library static
-      --buildtype release
-      --libdir lib
-      --prefix "$env:PREFIX_DIR"
-      -Denable_tests=false
-      -Denable_docs=false
-      -Dbuilt_in_models=true
-      -Denable_float=true
-      vmaf-build vmaf-src/libvmaf
-    - meson install -C vmaf-build
-    - ccache -s
-  artifacts:
-    untracked: false
-    expire_in: 1 day
-    paths:
-      - vmaf-prefix/
+    - uses: Akatmks/build-svt-av1@v2
+      with:
+        dovi-hdr10plus: "false"
 
-Win64 FFmpeg (Static):
-  extends: .windows-ffmpeg-base
-  stage: ffmpeg
-  cache:
-    key: "$CI_JOB_NAME_SLUG"
-    paths:
-      - .ccache
-      # We cache the build directory since, although ccache does help speed up compilation, the job can still take over an hour.
-      - ffmpeg-build/
-    policy: pull-push
-  before_script:
-    # Merge the artifacts from the dependency jobs into the expected locations for pkg-config
-    - Move-Item aom-prefix/msys64/mingw64/* $env:PREFIX_DIR -Force
-    - Move-Item dav1d-prefix/msys64/mingw64/* $env:PREFIX_DIR -Force
-    - Move-Item svtav1-prefix/msys64/mingw64/* $env:PREFIX_DIR -Force
-    # libvpx is a bit special again.
-    - Move-Item libvpx-prefix/* $env:PREFIX_DIR -Force
-    - Move-Item vmaf-prefix/msys64/mingw64/* $env:PREFIX_DIR -Force
-    - git clone --depth 1 https://github.com/FFmpeg/FFmpeg.git ffmpeg-src
-  script:
-    - pkg-config --modversion aom dav1d SvtAv1Enc libvmaf vpx
-    # Prep fingerprint for caching the build dir.
-    # This is composed of hashing the compiler + CFLAGS, CXXFLAGS, and LDFLAGS.
-    # If any of these change, the cache will be invalidated and a new build will be forced.
-    # The reason this isn't done in the key: is because we don't have a way to get the hash of the compilers themselves.
-    - |
-      $fingerprint = Invoke-Command -ScriptBlock {
-        $envHashes = 'CC', 'CXX', 'LD', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS' |
-          ForEach-Object {
-            $val = Get-Content -LiteralPath env:$_ -ErrorAction SilentlyContinue
-            if ($null -eq $val) {
-              return
-            }
-            $ms = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($val))
-            $hash = [Security.Cryptography.SHA512]::HashData($ms)
-            $ms.Dispose()
-            '{0}:{1}' -f $_, ([BitConverter]::ToString($hash).Replace('-', ''))
-          }
+    - id: detect-icelake-server-znver5
+      run: ls BuildAction/icelake-server+znver5/static/SvtAv1EncApp
+      continue-on-error: true
+    - run: cd BuildAction/icelake-server+znver5/static && tar cJf Linux_x86-64_icelake-server+znver5.tar.xz SvtAv1EncApp
+      if: ${{ steps.detect-icelake-server-znver5.outcome != 'failure' }}
+    - uses: softprops/action-gh-release@v3
+      with:
+        tag_name: ${{ needs.tag.outputs.tag }}
+        files: BuildAction/icelake-server+znver5/static/Linux_x86-64_icelake-server+znver5.tar.xz
+      if: ${{ steps.detect-icelake-server-znver5.outcome != 'failure' }}
 
-        $toolHashes = @($env:CC, $env:CXX, $env:LD) |
-          Where-Object { $_ -is [string] } |
-          ForEach-Object { $_ -split '\s+' } |
-          Where-Object { $_.Trim().Length -gt 0 } |
-          Sort-Object -Unique |
-          ForEach-Object {
-            if (($cmd = Get-Command -CommandType Application -Name $_ -ErrorAction SilentlyContinue)) {
-              $path = (Resolve-Path -LiteralPath $cmd.Source -ErrorAction SilentlyContinue).Path
-              $fileHash = Get-FileHash -Algorithm SHA512 -LiteralPath $path
-              '{0}:{1}' -f $path.ToLowerInvariant(), $fileHash.Hash
-            } else {
-              "${_}:[NotFound]"
-            }
-          }
+    - id: detect-znver2
+      run: ls BuildAction/znver2/static/SvtAv1EncApp
+      continue-on-error: true
+    - run: cd BuildAction/znver2/static && tar cJf Linux_x86-64_znver2.tar.xz SvtAv1EncApp
+      if: ${{ steps.detect-znver2.outcome != 'failure' }}
+    - uses: softprops/action-gh-release@v3
+      with:
+        tag_name: ${{ needs.tag.outputs.tag }}
+        files: BuildAction/znver2/static/Linux_x86-64_znver2.tar.xz
+      if: ${{ steps.detect-znver2.outcome != 'failure' }}
 
-        $aggregateBytes = [Text.Encoding]::UTF8.GetBytes(($envHashes + $toolHashes -join "`n"))
-        $hashBytes = [Security.Cryptography.SHA512]::HashData($aggregateBytes)
-        [BitConverter]::ToString($hashBytes).Replace('-', '')
-      }
-    - $cachedPrint = (Get-Content -LiteralPath ${env:CI_PROJECT_DIR}/ffmpeg-build/.cacheid -ErrorAction SilentlyContinue) ?? ""
-    - |
-      if ($cachedPrint -ne $fingerprint) {
-        Write-Output "Cache miss: $cachedPrint != $fingerprint"
-        Remove-Item -LiteralPath ${env:CI_PROJECT_DIR}/ffmpeg-build -Recurse -Force -ErrorAction SilentlyContinue
-        New-Item -ItemType Directory -Path ${env:CI_PROJECT_DIR}/ffmpeg-build | Out-Null
-      } else {
-        Write-Output "Cache hit: $cachedPrint == $fingerprint"
-      }
+    - run: ls BuildAction/x86-64-v3+znver2/static/SvtAv1EncApp
+    - run: cd BuildAction/x86-64-v3+znver2/static && tar cJf Linux_x86-64_x86-64-v3+znver2.tar.xz SvtAv1EncApp
+    - uses: softprops/action-gh-release@v3
+      with:
+        tag_name: ${{ needs.tag.outputs.tag }}
+        files: BuildAction/x86-64-v3+znver2/static/Linux_x86-64_x86-64-v3+znver2.tar.xz
 
-    - cd ${env:CI_PROJECT_DIR}/ffmpeg-build
-      # The configure script symlinks src to inside the source folder, which breaks the cache. This is to fixup the existing cache.
-    - if (Test-Path -LiteralPath ./src) { Remove-Item -Recurse -Force -Path ./src }
-    - bash ../ffmpeg-src/configure
-      --arch=x86_64
-      --pkg-config-flags="--static"
-      --cc="${env:CC}"
-      --cxx="${env:CXX}"
-      --ld="${env:CXX}"
-      --disable-autodetect
-      --enable-gpl --enable-static
-      --prefix="$env:PREFIX_DIR"
-      --enable-libaom
-      --enable-libdav1d
-      --enable-libsvtav1
-      --enable-libvmaf
-      --enable-libvpx
-      --disable-shared || $(
-      $ret = $LASTEXITCODE;
-      Get-Content ffbuild/config.log;
-      exit $ret
-      )
-    - make -j $((Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors + 2) install
-    - cp ./ffmpeg.exe $env:CI_PROJECT_DIR
-    - Set-Content -LiteralPath ${env:CI_PROJECT_DIR}/ffmpeg-build/.cacheid -Value $fingerprint
-    - ccache -s
-  artifacts:
-    untracked: false
-    expire_in: 30 day
-    paths:
-      - ffmpeg.exe
-  needs:
-    - job: Win64 FFmpeg (SVT-AV1 Static)
-      artifacts: true
-    - job: Win64 FFmpeg (aom Static)
-      artifacts: true
-    - job: Win64 FFmpeg (libvpx Static)
-      artifacts: true
-    - job: Win64 FFmpeg (dav1d Static)
-      artifacts: true
-    - job: Win64 FFmpeg (vmaf Static)
-      artifacts: true
+
+  build-macos-arm64:
+    needs: [tag, release]
+    if: ${{ needs.release.outputs.check-tag == 'failure' }}
+    continue-on-error: true
+    runs-on: "macos-macos-15"
+    steps:
+    - run: git clone https://github.com/AOMediaCodec/SVT-AV1.git .
+
+    - uses: Akatmks/build-svt-av1@v2
+      with:
+        dovi-hdr10plus: "false"
+
+    - run: ls BuildAction/armv8.5-a+simd+crypto+apple-m3/static/SvtAv1EncApp
+    - run: cd BuildAction/armv8.5-a+simd+crypto+apple-m3/static && tar cJf macOS_arm64_armv8.5-a+simd+crypto+apple-m3.tar.xz SvtAv1EncApp
+    - uses: softprops/action-gh-release@v3
+      with:
+        tag_name: ${{ needs.tag.outputs.tag }}
+        files: BuildAction/armv8.5-a+simd+crypto+apple-m3/static/macOS_arm64_armv8.5-a+simd+crypto+apple-m3.tar.xz
